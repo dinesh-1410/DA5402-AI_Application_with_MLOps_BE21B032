@@ -1,0 +1,142 @@
+schema: '2.0'
+stages:
+  ingest:
+    cmd: py -3 src/data/ingest.py
+    deps:
+    - path: data/raw/tickets.csv
+      hash: md5
+      md5: 3597b88e44038ae8bcc716b208e6e7c1
+      size: 3945533
+    - path: params.yaml
+      hash: md5
+      md5: 2910a1b3207c8a1d575a478c2d23c3eb
+      size: 1268
+    - path: src/data/ingest.py
+      hash: md5
+      md5: 5e9a346f13e27d61042589be1839ce33
+      size: 2847
+    outs:
+    - path: data/interim/tickets.csv
+      hash: md5
+      md5: 87dd0f19e4fcba80f8e171f4f362265f
+      size: 2944508
+  features:
+    cmd: py -3 src/features/build_features.py
+    deps:
+    - path: data/interim/tickets.csv
+      hash: md5
+      md5: f3d6ca042c11fe385dfd4ad13f3355cb
+      size: 2099
+    - path: params.yaml
+      hash: md5
+      md5: 2645f11277679d28f0ab3ef57cf0477b
+      size: 1238
+    - path: src/config.py
+      hash: md5
+      md5: 30aeb2292ff80676d143d55ec1f8582f
+      size: 1012
+    - path: src/features/build_features.py
+      hash: md5
+      md5: e07ecbdf272829e0de3ae3e4358a6ab6
+      size: 2575
+    - path: src/features/drift_baseline.py
+      hash: md5
+      md5: 05def00f50d567f03898b4ff6f578598
+      size: 1973
+    - path: src/features/preprocess.py
+      hash: md5
+      md5: 8e70b4ce3329ac867b77347ba5b9bc8c
+      size: 398
+    outs:
+    - path: data/processed/X_test.npz
+      hash: md5
+      md5: f619b43d72fe181019cec4cf9973dda1
+      size: 1077
+    - path: data/processed/X_train.npz
+      hash: md5
+      md5: 61835091e61201529df13cc73a1c8d21
+      size: 1190
+    - path: data/processed/y_test.csv
+      hash: md5
+      md5: 217194758b2fa4b2e89fb2509fbb939b
+      size: 52
+    - path: data/processed/y_train.csv
+      hash: md5
+      md5: 983d433e87c8ee74a32380c5896f8a70
+      size: 184
+    - path: models/baselines/feature_stats.json
+      hash: md5
+      md5: 5d7cebeb95ef20e99d9d773aa2955732
+      size: 320
+    - path: models/vectorizer/vectorizer.joblib
+      hash: md5
+      md5: b20181eb098b58e172582a89eaee93d7
+      size: 1779
+  train:
+    cmd: py -3 src/models/train.py
+    deps:
+    - path: data/processed/X_train.npz
+      hash: md5
+      md5: 61835091e61201529df13cc73a1c8d21
+      size: 1190
+    - path: data/processed/y_train.csv
+      hash: md5
+      md5: 983d433e87c8ee74a32380c5896f8a70
+      size: 184
+    - path: models/vectorizer/vectorizer.joblib
+      hash: md5
+      md5: b20181eb098b58e172582a89eaee93d7
+      size: 1779
+    - path: params.yaml
+      hash: md5
+      md5: 2645f11277679d28f0ab3ef57cf0477b
+      size: 1238
+    - path: src/config.py
+      hash: md5
+      md5: 30aeb2292ff80676d143d55ec1f8582f
+      size: 1012
+    - path: src/models/train.py
+      hash: md5
+      md5: 20ab2bd9d8445368d5136dc8f62aa940
+      size: 3438
+    outs:
+    - path: models/classifier/clf.joblib
+      hash: md5
+      md5: 304adc657bda752d9c41b771055e84be
+      size: 1703
+  evaluate:
+    cmd: py -3 src/models/evaluate.py
+    deps:
+    - path: data/processed/X_test.npz
+      hash: md5
+      md5: f619b43d72fe181019cec4cf9973dda1
+      size: 1077
+    - path: data/processed/y_test.csv
+      hash: md5
+      md5: 217194758b2fa4b2e89fb2509fbb939b
+      size: 52
+    - path: models/classifier/clf.joblib
+      hash: md5
+      md5: 304adc657bda752d9c41b771055e84be
+      size: 1703
+    - path: params.yaml
+      hash: md5
+      md5: 2645f11277679d28f0ab3ef57cf0477b
+      size: 1238
+    - path: src/config.py
+      hash: md5
+      md5: 30aeb2292ff80676d143d55ec1f8582f
+      size: 1012
+    - path: src/models/evaluate.py
+      hash: md5
+      md5: 488e30a529203b437831fb433a91dec9
+      size: 3750
+    outs:
+    - path: models/confusion_matrix.png
+      hash: md5
+      md5: 3056aab2c75ac93ba62b37f23cc132dc
+      size: 27680
+    - path: models/metrics.json
+      hash: md5
+      md5: 0df599c0eda29aefc6890510adcd3f8b
+      size: 805

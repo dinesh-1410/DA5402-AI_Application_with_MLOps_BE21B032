@@ -1,0 +1,57 @@
+# Alertmanager routes drift/error alerts to
+#   1) the Airflow REST API (auto-triggers ingestion_pipeline DAG)
+#   2) an SMTP email receiver for human notification.
+#
+# Airflow auth: use AIRFLOW__API__AUTH_BACKENDS=airflow.api.auth.backend.basic_auth
+# and set AIRFLOW_USER / AIRFLOW_PASSWORD env vars on the alertmanager container
+# (or hard-code them below for local dev).
+
+global:
+  resolve_timeout: 5m
+  smtp_smarthost: "${SMTP_HOST:-smtp.gmail.com}:${SMTP_PORT:-587}"
+  smtp_auth_username: "${SMTP_USER:-}"
+  smtp_auth_password: "${SMTP_PASS:-}"
+  smtp_require_tls: true
+
+route:
+  receiver: default
+  group_by: ["alertname"]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 30m
+  routes:
+    - match:
+        pipeline: ingestion_pipeline
+      receiver: airflow-and-email
+      continue: false
+
+receivers:
+  - name: default
+    email_configs:
+      - to: "${ALERT_EMAIL_TO:-mlops-oncall@example.com}"
+        send_resolved: true
+
+  - name: airflow-and-email
+    webhook_configs:
+      - url: "http://airflow:8080/api/v1/dags/ingestion_pipeline/dagRuns"
+        send_resolved: false
+        http_config:
+          basic_auth:
+            username: "${AIRFLOW_USER:-admin}"
+            password: "${AIRFLOW_PASSWORD:-admin}"
+    email_configs:
+      - to: "${ALERT_EMAIL_TO:-mlops-oncall@example.com}"
+        send_resolved: false
+        headers:
+          Subject: "[MLOps] Drift detected — pipelines auto-triggered"
+        html: |
+          <p><b>Drift detected.</b></p>
+          <p>{{ range .Alerts }}{{ .Annotations.description }}<br/>{{ end }}</p>
+          <p>The Ingestion and Retraining pipelines have been automatically triggered.</p>
+
+inhibit_rules:
+  - source_match:
+      severity: critical
+    target_match:
+      severity: warning
+    equal: ["alertname"]

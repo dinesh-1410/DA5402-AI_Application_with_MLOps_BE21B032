@@ -1,0 +1,23 @@
+groups:
+  - name: ticket-classifier-drift
+    interval: 30s
+    rules:
+      - alert: ModelDriftHighPSI
+        expr: ticket_drift_psi_max > 0.25
+        for: 1m
+        labels:
+          severity: critical
+          pipeline: ingestion_pipeline
+        annotations:
+          summary: "Population Stability Index breached (PSI > 0.25)"
+          description: "Drift detected (PSI={{ $value }}). Ingestion and retraining pipelines will be auto-triggered."
+
+      - alert: ModelErrorRateHigh
+        expr: ticket_feedback_error_rate_rolling > 0.05
+        for: 2m
+        labels:
+          severity: critical
+          pipeline: ingestion_pipeline
+        annotations:
+          summary: "Rolling feedback error rate > 5%"
+          description: "Observed error rate {{ $value }} exceeds threshold; ingestion + retraining will be triggered."

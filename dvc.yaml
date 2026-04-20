@@ -1,0 +1,57 @@
+# Use `py -3` on Windows with the Python launcher; on Linux/macOS replace with `python3`.
+stages:
+  ingest: # Ingest the raw data from the CSV file; also merges human-verified feedback
+    cmd: py -3 src/data/ingest.py
+    deps:
+      - src/data/ingest.py
+      - params.yaml
+      - data/raw/tickets.csv
+    # Optional dependency: feedback DB changes invalidate ingest cache so new
+    # human-verified rows flow into training. Guarded by `dvc.api` existence check.
+    # DVC will fail the stage if the file is absent — use `always_changed: true`
+    # for simplicity when the feedback DB may not yet exist.
+    always_changed: true
+    outs:
+      - data/interim/tickets.csv
+
+  features: # Build the features for the model
+    cmd: py -3 src/features/build_features.py
+    deps:
+      - src/features/build_features.py
+      - src/features/preprocess.py
+      - src/features/drift_baseline.py
+      - src/config.py
+      - params.yaml
+      - data/interim/tickets.csv
+    outs:
+      - data/processed/X_train.npz
+      - data/processed/X_test.npz
+      - data/processed/y_train.csv
+      - data/processed/y_test.csv
+      - models/vectorizer/vectorizer.joblib
+      - models/baselines/feature_stats.json
+
+  train: # Train the model
+    cmd: py -3 src/models/train.py
+    deps:
+      - src/models/train.py
+      - src/config.py
+      - params.yaml
+      - data/processed/X_train.npz
+      - data/processed/y_train.csv
+      - models/vectorizer/vectorizer.joblib
+    outs:
+      - models/classifier/clf.joblib
+
+  evaluate: # Evaluate the model
+    cmd: py -3 src/models/evaluate.py
+    deps:
+      - src/models/evaluate.py
+      - src/config.py
+      - params.yaml
+      - data/processed/X_test.npz
+      - data/processed/y_test.csv
+      - models/classifier/clf.joblib
+    outs:
+      - models/metrics.json
+      - models/confusion_matrix.png

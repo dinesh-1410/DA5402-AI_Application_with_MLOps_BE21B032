@@ -1,0 +1,52 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.log
+.env
+.idea/
+.vscode/
+
+# DVC
+.dvc/cache.dvc/tmp
+
+# MLflow
+mlruns/
+
+# Data & artifacts (tracked via DVC where needed)
+data/raw/*.csv
+data/interim/*.csv
+data/processed/*
+!data/processed/.gitkeep
+data/feedback/*.db
+!data/feedback/.gitkeep
+
+# Models (DVC outputs)
+models/vectorizer/*.joblib
+models/classifier/*.joblib
+models/baselines/*.json
+!models/*/.gitkeep
+
+# TLS certs (generated locally)
+nginx/certs/*.key
+nginx/certs/*.crt
+nginx/certs/*.pem
+
+# Airflow
+airflow/logs/
+airflow/*.db
+triggers/*.flag
+!triggers/.gitkeep
+
+# Notebooks checkpoints
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
+Thumbs.db

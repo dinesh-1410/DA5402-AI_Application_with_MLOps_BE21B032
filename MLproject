@@ -1,0 +1,17 @@
+name: ticket_classifier
+
+python_env: python_env.yaml
+
+entry_points:
+  features:
+    parameters:
+      dummy: {type: string, default: ""}
+    command: "python src/features/build_features.py"
+  train:
+    parameters:
+      dummy: {type: string, default: ""}
+    command: "python src/models/train.py"
+  evaluate:
+    parameters:
+      dummy: {type: string, default: ""}
+    command: "python src/models/evaluate.py"

@@ -1,0 +1,52 @@
+# Paths (relative to repo root)
+paths:
+  raw_csv: data/raw/tickets.csv
+  interim_csv: data/interim/tickets.csv
+  processed_dir: data/processed
+  vectorizer_path: models/vectorizer/vectorizer.joblib
+  classifier_path: models/classifier/clf.joblib
+  baselines_path: models/baselines/feature_stats.json
+  metrics_path: models/metrics.json
+  confusion_matrix_path: models/confusion_matrix.png
+  feedback_db: data/feedback/ground_truth.db
+  retrain_flag: triggers/retrain.flag
+
+# Kaggle: https://www.kaggle.com/datasets/suraj520/customer-support-ticket-dataset
+#   X = Product Purchased + Ticket Subject + Ticket Description   |  y = Ticket Type   
+data:
+  dataset_slug: suraj520/customer-support-ticket-dataset
+  raw_filename: customer_support_tickets.csv
+  text_columns:
+    - Product Purchased
+    - Ticket Subject
+    - Ticket Description
+  label_column: Ticket Type
+  id_column: Ticket ID
+
+split:
+  test_size: 0.2
+  random_state: 42
+  stratify: true
+
+tfidf:
+  max_features: 20000
+  ngram_min: 1
+  ngram_max: 2
+  min_df: 2
+  max_df: 0.95
+  sublinear_tf: true
+
+model:
+  name: logistic_regression
+  C: 1.0
+  max_iter: 2000
+  class_weight: balanced
+  solver: saga
+
+monitoring:
+  error_rate_threshold: 0.05
+  psi_threshold: 0.25
+
+mlflow:
+  experiment_name: ticket-classifier
+  registered_model_name: ticket-classifier

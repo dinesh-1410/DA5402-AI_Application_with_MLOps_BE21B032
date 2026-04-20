@@ -1,0 +1,7 @@
+# Large local paths not needed in DVC pipeline cache
+.git/
+.venv/
+venv/
+mlruns/
+airflow/logs/
+*.pdf
