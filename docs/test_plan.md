@@ -9,7 +9,7 @@
 | A3 | `/ready` 200 only with artifacts present | `tests/test_api.py` |
 | A4 | Feedback updates error metric | `tests/test_api.py` |
 | A5 | TF-IDF stage independent of train | Separate DVC stages + `tests/test_features.py` |
-| A6 | Feature map: three fields → `text`, `Ticket Type` → `label` | `tests/test_ingest.py`, `docs/data_provenance.md` |
+| A6 | Feature map: `Ticket Description` only → `text`, `Ticket Type` → `label` | `tests/test_ingest.py`, `docs/data_provenance.md` |
 
 ## Automated tests (pytest)
 
@@ -18,12 +18,12 @@
 | Text cleaning | `test_preprocess.py` | Lowercase / whitespace normalized |
 | PSI helper | `test_drift.py` | Near-zero PSI when dist matches |
 | Ingest + features | `test_features.py` | Interim + `vectorizer.joblib` exist |
-| Ingest feature map | `test_ingest.py` | PROD/SUBJ/DESC in `text`; wrong `label_column` rejected |
+| Ingest feature map | `test_ingest.py` | `text` contains description only; wrong `label_column` rejected |
 | API | `test_api.py` | health, ready, predict, feedback, metrics |
 
 ## Test report (template)
 
-Run: `py -3 -m pytest tests/ -v`
+Run: `py -3.12 -m pytest tests/ -v`
 
 Fill after run:
 
@@ -38,3 +38,4 @@ Fill after run:
 - [ ] Feedback tab stores ground truth; Grafana error-rate panel moves.
 - [ ] MLflow UI shows train + evaluate runs with `git_commit` tag.
 - [ ] Airflow: trigger `retraining_pipeline` after creating flag file.
+- [ ] Drift / error alert path: Alertmanager → backend `POST /webhooks/alertmanager/trigger-ingestion` → Airflow `ingestion_pipeline` run (or simulate with `curl` to the webhook with valid Airflow credentials in `.env`).

@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push: # Push to main branch
+    branches: [main]
+  pull_request: # Pull request to main branch
+    branches: [main]
+
+jobs:
+  test: # Test the code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4 # Checkout the code
+
+      - uses: actions/setup-python@v5 # Setup Python
+        with:
+          python-version: "3.12"
+          cache: pip # Cache the pip packages
+          cache-dependency-path: requirements.txt # Cache the dependencies
+
+      - name: Install dependencies # Install the dependencies
+        run: |
+          python -m pip install --upgrade pip # Upgrade pip
+          pip install --prefer-binary -r requirements.txt # Install the dependencies
+
+      - name: Run tests # Run the tests   
+        run: pytest tests/ -q # Run the tests

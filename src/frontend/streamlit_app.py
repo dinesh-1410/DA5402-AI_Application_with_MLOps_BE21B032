@@ -3,152 +3,184 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import requests
 import streamlit as st
 
 BACKEND = os.environ.get("BACKEND_URL", "http://127.0.0.1:8000").rstrip("/")
 
+_LABELS = (
+    "ACCOUNT, ORDER, REFUND, CONTACT, PAYMENT, FEEDBACK, SHIPPING, "
+    "INVOICE, DELIVERY, SUBSCRIPTION, CANCEL"
+)
 
-def combine_ticket_text(product: str, subject: str, description: str) -> str:
-    parts: list[str] = []
-    for s in (product, subject, description):
-        t = (s or "").strip()
-        if t:
-            parts.append(t)
-    return " ".join(parts)
+_SAMPLE = """Product: Boat Rockerz 558
+Description: Refund requested March 2; not credited after 10 business days.
+Example prediction: REFUND"""
+
+
+def _repo_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
+def _user_manual_markdown() -> str:
+    path = Path(__file__).resolve().parent / "user_manual.md"
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return f"*Could not load `{path}`. See `src/frontend/user_manual.md`.*"
+   
+
+
+def _architecture_image() -> Path:
+    return Path(__file__).resolve().parent / "Architecture Overview.jpeg"
+
+
+def _styles() -> None:
+    st.markdown(
+        """
+        <style>
+        .block-container {
+            padding-top: 2.0rem;
+            padding-bottom: 3rem;
+            max-width: 42rem;
+        }
+        h1, h3 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: #111827;
+            letter-spacing: -0.03em;
+            line-height: 1.2;
+            margin: 0 0 0.15rem 0;
+        }
+        .subtitle {
+            color: #6b7280;
+            font-size: 0.9rem;
+            margin: 0 0 1.25rem 0;
+        }
+        hr.solid {
+            border: 0;
+            border-top: 1px solid #e5e7eb;
+            margin: 1rem 0 1.25rem 0;
+        }
+        div[data-testid="stTabs"] button p {
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def _post_json(path: str, payload: dict) -> dict:
     url = f"{BACKEND}{path}"
     try:
-        with st.spinner("Please wait…"):
+        with st.spinner("Contacting API…"):
             r = requests.post(url, json=payload, timeout=60)
     except requests.RequestException as exc:
-        st.error(
-            f"Could not reach the service at `{url}`. "
-            f"Ask IT to start the API, or run it locally. ({exc})"
-        )
+        st.error(f"Could not reach `{url}`. Check that the API is running. ({exc})")
         st.stop()
     try:
         r.raise_for_status()
     except requests.HTTPError:
         detail = (r.text or r.reason or "unknown error")[:400]
-        st.error(f"The service returned an error ({r.status_code}). {detail}")
+        st.error(f"Request failed ({r.status_code}). {detail}")
         st.stop()
     return r.json()
 
 
 def main() -> None:
     st.set_page_config(
-        page_title="Support ticket classifier",
-        layout="wide",
+        page_title="Ticket classifier",
+        layout="centered",
         initial_sidebar_state="collapsed",
     )
+    _styles()
 
-    st.title("Support ticket routing")
-    st.caption(
-        "Fill in the three boxes below exactly like a real ticket. "
-        "We send them together to the assistant in one message (product, then subject, then description)."
+    st.markdown("### Ticket classifier")
+    st.markdown(
+        '<p class="subtitle">Route support tickets using description text.</p>',
+        unsafe_allow_html=True,
     )
+    st.markdown('<hr class="solid"/>', unsafe_allow_html=True)
 
-    st.info(
-        "**Need help?** Open **docs/user_manual.md** in this project for a step-by-step guide."
-    )
+    with st.expander("User guide", expanded=False):
+        st.markdown(_user_manual_markdown())
 
-    tab_predict, tab_feedback, tab_pipeline = st.tabs(
-        ["1 — Classify", "2 — Confirm correct type", "For IT staff"]
-    )
+    tab_a, tab_b, tab_c = st.tabs(["Classify", "Feedback", "Operations"])
 
-    with tab_predict:
-        st.subheader("Your ticket")
+    with tab_a:
+        st.markdown("**New ticket**")
         st.markdown(
-            "All three boxes are **required**. Use plain language — same style as when you email support."
+            f"***The model predicts the ticket type based on the Ticket Description.***  \n"
+            f"Supported ticket types: {_LABELS}.",
         )
 
-        with st.expander("See an example you can copy"):
-            st.markdown(
-                """
-| Box | What to type |
-|-----|----------------|
-| Product purchased | Wireless Headphones A1 |
-| Ticket subject | Refund not received after return |
-| Ticket description | I returned the item on March 2. The refund is still not on my card after 10 business days. |
-"""
+        with st.expander("Sample values"):
+            st.code(
+                "Product: Boat Rockerz 558\n"
+                "Description: Refund requested March 2. But the refund is not credited after 10 business days.\n"
+                "Predicted ticket type: REFUND (confidence: 95%)",
+                language="text",
             )
+       
 
-        c1, c2 = st.columns(2)
-        with c1:
-            product = st.text_input(
-                "Product purchased *",
-                placeholder="e.g. Wireless Headphones A1",
-                help="What product or service is this about?",
-            )
-        with c2:
-            subject = st.text_input(
-                "Ticket subject *",
-                placeholder="e.g. Refund not received after return",
-                help="One short line: what is the issue?",
-            )
+        product = st.text_input(
+            "Product",
+            placeholder="Product name",
+            help="Saved with the request ID.",
+        )
         description = st.text_area(
-            "Ticket description *",
+            "Description",
             height=160,
-            placeholder="Explain what happened and what you need.",
-            help="The full story in your own words.",
+            placeholder="Please describe the issue in detail.",
+            help="This text is sent to the classifier to predict the ticket type.",
         )
 
-        product_ok = bool(product.strip())
-        subject_ok = bool(subject.strip())
-        description_ok = bool(description.strip())
-        combined_preview = combine_ticket_text(product, subject, description)
+        has_text = bool(description.strip())
+        if not has_text:
+            st.caption("Description is required.")
 
-        missing = []
-        if not product_ok:
-            missing.append("product purchased")
-        if not subject_ok:
-            missing.append("ticket subject")
-        if not description_ok:
-            missing.append("ticket description")
-        if missing:
-            st.info("Still needed: **" + "**, **".join(missing) + "**.")
-
-        if product_ok and subject_ok and description_ok:
-            with st.expander("Preview of the message sent to the assistant", expanded=False):
-                st.text(combined_preview)
-
-        if st.button("Get prediction", type="primary", use_container_width=True):
-            if not (product_ok and subject_ok and description_ok):
-                st.warning("Please fill in all three boxes before continuing.")
+        if st.button("Predict ticket type", type="primary", use_container_width=True):
+            if not has_text:
+                st.warning("Please enter a description first.")
             else:
-                data = _post_json("/predict", {"text": combined_preview})
+                payload: dict = {"text": description.strip()}
+                if product.strip():
+                    payload["product_purchased"] = product.strip()
+                data = _post_json("/predict", payload)
                 st.success(
-                    f"**Suggested ticket type:** {data['label']}  "
-                    f"(confidence {data['confidence']:.0%})"
+                    f"**{data['label']}** · {data['confidence']:.0%} confidence"
                 )
-                st.info(f"**Save this ID for step 2:** `{data['request_id']}`")
+                st.code(data["request_id"], language="text")
+                st.caption("Request ID — use in Feedback if you want to submit a correction.")
+                if product.strip():
+                    st.caption(f"Product logged: {product.strip()}")
                 st.session_state["last_request_id"] = data["request_id"]
-                st.session_state["last_ticket_text"] = combined_preview
+                st.session_state["last_ticket_text"] = description.strip()
 
-    with tab_feedback:
-        st.subheader("Confirm the correct ticket type")
-        st.markdown(
-            "If you already know the right **ticket type** (same wording your company uses), enter it here. "
-            "This helps us measure mistakes and improve the assistant."
+    with tab_b:
+        st.markdown("**Label correction**")
+        st.caption(
+            "If the predicted ticket type was wrong, record the correct ticket type. "
+            "Use the same labels as in training data. (ACCOUNT, ORDER, REFUND, CONTACT, PAYMENT, FEEDBACK, SHIPPING, INVOICE, DELIVERY, SUBSCRIPTION, CANCEL)"
         )
         rid = st.text_input(
-            "Request ID *",
+            "Request ID",
             value=st.session_state.get("last_request_id", ""),
-            help="Copy the ID shown after you clicked Get prediction.",
+            help="From the Classify tab after a prediction.",
         )
         true_label = st.text_input(
-            "Correct ticket type *",
-            help="Must match the labels used when the assistant was trained.",
+            "Correct ticket type",
+            help="Must match the ticket types: ACCOUNT, ORDER, REFUND, CONTACT, PAYMENT, FEEDBACK, SHIPPING, INVOICE, DELIVERY, SUBSCRIPTION, CANCEL.",
         )
         ticket_echo = st.session_state.get("last_ticket_text", "")
 
-        if st.button("Submit confirmation", type="primary", use_container_width=True):
+        if st.button("Submit feedback", type="primary", use_container_width=True):
             if not rid.strip() or not true_label.strip():
-                st.warning("Please enter both the request ID and the correct ticket type.")
+                st.warning("Request ID and correct ticket type are both required.")
             else:
                 out = _post_json(
                     "/feedback",
@@ -159,22 +191,42 @@ def main() -> None:
                     },
                 )
                 rate = out.get("error_rate")
-                st.success(
-                    f"Thank you — your confirmation was saved. "
-                    f"Current error rate across feedback: **{rate:.1%}**"
-                    if rate is not None
-                    else "Thank you — your confirmation was saved."
-                )
+                pairs = out.get("feedback_pairs", 0)
+                if rate is not None:
+                    st.success(
+                        f"Saved. Rolling error rate on feedback pairs: **{rate:.1%}** "
+                        f"({pairs} pairs)."
+                    )
+                else:
+                    st.success(
+                        f"Saved. Monitoring metrics activate after enough feedback pairs "
+                        f"(currently **{pairs}**)."
+                    )
 
-    with tab_pipeline:
-        st.subheader("For IT / MLOps (not needed for daily use)")
+    with tab_c:
+        st.markdown("**MLOps stack overview**")
+        st.caption(
+            "Layers: user & routing → API & persistence → orchestration & versioning → observability."
+        )
+        img = _architecture_image()
+        if img.is_file():
+            st.image(str(img), use_container_width=True)
+        else:
+            st.warning(
+                f"Architecture diagram not found at `{img}`. "
+                "Add **Architecture Overview.jpeg** next to `streamlit_app.py`."
+            )
         st.markdown(
             """
-            - **DVC** — `dvc repro`: ingest → features → train → evaluate  
-            - **MLflow** — experiment `ticket-classifier`  
-            - **Airflow** — scheduled ingestion and retraining  
-            - **Prometheus / Grafana** — health metrics from the API  
-            """
+| Component | Role |
+|----------|------|
+| **Nginx** | TLS; routes `/` to this UI and `/api/*` to FastAPI |
+| **FastAPI** | Inference; encrypted feedback SQLite; `/metrics` for Prometheus |
+| **Airflow** | DAGs: ingest feedback → DVC → trigger retrain |
+| **DVC** | `dvc repro` pipeline (data → features → train → evaluate) |
+| **MLflow** | Experiment tracking |
+| **Prometheus / Grafana / Alertmanager** | Metrics, dashboards, alerts → webhook → Airflow |
+            """.strip()
         )
 
 

@@ -22,6 +22,10 @@ with DAG(
     catchup=False,
     tags=["dvc", "ingestion", "event-driven"],
 ) as dag:
+    ensure_feedback_db = BashOperator(
+        task_id="ensure_feedback_db",
+        bash_command=f"cd {PROJECT} && python3 scripts/ensure_feedback_db.py",
+    )
     dvc_ingest = BashOperator(
         task_id="dvc_repro_ingest",
         bash_command=f"cd {PROJECT} && dvc repro ingest",
@@ -41,4 +45,4 @@ with DAG(
         reset_dag_run=True,
     )
 
-    dvc_ingest >> dvc_features >> validate >> trigger_training
+    ensure_feedback_db >> dvc_ingest >> dvc_features >> validate >> trigger_training

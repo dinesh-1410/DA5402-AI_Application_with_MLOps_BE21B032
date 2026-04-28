@@ -1,142 +1,161 @@
 schema: '2.0'
 stages:
   ingest:
-    cmd: py -3 src/data/ingest.py
+    cmd: python3 src/data/ingest.py
     deps:
+    - path: data/feedback/ground_truth.db
+      hash: md5
+      md5: 41ff29b56b1df4f3e4986fab68b2c359
+      size: 28672
+      isexec: true
     - path: data/raw/tickets.csv
       hash: md5
-      md5: 3597b88e44038ae8bcc716b208e6e7c1
-      size: 3945533
+      md5: b03a10b4284542954fdce993a4e593f5
+      size: 1735470
+      isexec: true
     - path: params.yaml
       hash: md5
-      md5: 2910a1b3207c8a1d575a478c2d23c3eb
-      size: 1268
+      md5: d541ae861348b9a3eb8e421cad73a76c
+      size: 1515
+      isexec: true
     - path: src/data/ingest.py
       hash: md5
-      md5: 5e9a346f13e27d61042589be1839ce33
-      size: 2847
+      md5: 37553109b9caa2c061c498d9dd9e609e
+      size: 5418
+      isexec: true
     outs:
     - path: data/interim/tickets.csv
       hash: md5
-      md5: 87dd0f19e4fcba80f8e171f4f362265f
-      size: 2944508
+      md5: 66c56ffd7fdcdbb1fc0fcfda4c6aeade
+      size: 1523567
   features:
-    cmd: py -3 src/features/build_features.py
+    cmd: python3 src/features/build_features.py
     deps:
     - path: data/interim/tickets.csv
       hash: md5
-      md5: f3d6ca042c11fe385dfd4ad13f3355cb
-      size: 2099
+      md5: 66c56ffd7fdcdbb1fc0fcfda4c6aeade
+      size: 1523567
     - path: params.yaml
       hash: md5
-      md5: 2645f11277679d28f0ab3ef57cf0477b
-      size: 1238
+      md5: d541ae861348b9a3eb8e421cad73a76c
+      size: 1515
+      isexec: true
     - path: src/config.py
       hash: md5
-      md5: 30aeb2292ff80676d143d55ec1f8582f
-      size: 1012
+      md5: 4a8bbe6af5f48358ba94f42b009e9c9a
+      size: 971
+      isexec: true
     - path: src/features/build_features.py
       hash: md5
-      md5: e07ecbdf272829e0de3ae3e4358a6ab6
-      size: 2575
+      md5: c8583fb482618e84c63829a413226fe4
+      size: 3595
+      isexec: true
     - path: src/features/drift_baseline.py
       hash: md5
-      md5: 05def00f50d567f03898b4ff6f578598
-      size: 1973
+      md5: 6df487647821dbde17d4041b41c3057f
+      size: 2307
+      isexec: true
     - path: src/features/preprocess.py
       hash: md5
-      md5: 8e70b4ce3329ac867b77347ba5b9bc8c
-      size: 398
+      md5: b24103aa5c56e73dee7be16d2d4655e9
+      size: 622
+      isexec: true
     outs:
     - path: data/processed/X_test.npz
       hash: md5
-      md5: f619b43d72fe181019cec4cf9973dda1
-      size: 1077
+      md5: bb171dcf06ba28f2eb941faeced3a608
+      size: 596325
     - path: data/processed/X_train.npz
       hash: md5
-      md5: 61835091e61201529df13cc73a1c8d21
-      size: 1190
+      md5: cfd931bbf8c51dc162416d06d8e11566
+      size: 2426963
     - path: data/processed/y_test.csv
       hash: md5
-      md5: 217194758b2fa4b2e89fb2509fbb939b
-      size: 52
+      md5: 70dd0a64bed61cfee5376940dc555ade
+      size: 39565
     - path: data/processed/y_train.csv
       hash: md5
-      md5: 983d433e87c8ee74a32380c5896f8a70
-      size: 184
+      md5: f87940abf09773f95b13f030204a2c49
+      size: 158240
     - path: models/baselines/feature_stats.json
       hash: md5
-      md5: 5d7cebeb95ef20e99d9d773aa2955732
-      size: 320
+      md5: 704ae8193046214e44f3def01c938bfb
+      size: 567
     - path: models/vectorizer/vectorizer.joblib
       hash: md5
-      md5: b20181eb098b58e172582a89eaee93d7
-      size: 1779
+      md5: 6fbd484ba15c2ceb3c70812dde08ba2d
+      size: 201756
   train:
-    cmd: py -3 src/models/train.py
+    cmd: python3 src/models/train.py
     deps:
     - path: data/processed/X_train.npz
       hash: md5
-      md5: 61835091e61201529df13cc73a1c8d21
-      size: 1190
+      md5: cfd931bbf8c51dc162416d06d8e11566
+      size: 2426963
     - path: data/processed/y_train.csv
       hash: md5
-      md5: 983d433e87c8ee74a32380c5896f8a70
-      size: 184
+      md5: f87940abf09773f95b13f030204a2c49
+      size: 158240
     - path: models/vectorizer/vectorizer.joblib
       hash: md5
-      md5: b20181eb098b58e172582a89eaee93d7
-      size: 1779
+      md5: 6fbd484ba15c2ceb3c70812dde08ba2d
+      size: 201756
     - path: params.yaml
       hash: md5
-      md5: 2645f11277679d28f0ab3ef57cf0477b
-      size: 1238
+      md5: d541ae861348b9a3eb8e421cad73a76c
+      size: 1515
+      isexec: true
     - path: src/config.py
       hash: md5
-      md5: 30aeb2292ff80676d143d55ec1f8582f
-      size: 1012
+      md5: 4a8bbe6af5f48358ba94f42b009e9c9a
+      size: 971
+      isexec: true
     - path: src/models/train.py
       hash: md5
-      md5: 20ab2bd9d8445368d5136dc8f62aa940
-      size: 3438
+      md5: f0df4211c18ddb12e86897c275a06b07
+      size: 5146
+      isexec: true
     outs:
     - path: models/classifier/clf.joblib
       hash: md5
-      md5: 304adc657bda752d9c41b771055e84be
-      size: 1703
+      md5: dba14497756e29668214f8a19b1ac9f1
+      size: 435999
   evaluate:
-    cmd: py -3 src/models/evaluate.py
+    cmd: python3 src/models/evaluate.py
     deps:
     - path: data/processed/X_test.npz
       hash: md5
-      md5: f619b43d72fe181019cec4cf9973dda1
-      size: 1077
+      md5: bb171dcf06ba28f2eb941faeced3a608
+      size: 596325
     - path: data/processed/y_test.csv
       hash: md5
-      md5: 217194758b2fa4b2e89fb2509fbb939b
-      size: 52
+      md5: 70dd0a64bed61cfee5376940dc555ade
+      size: 39565
     - path: models/classifier/clf.joblib
       hash: md5
-      md5: 304adc657bda752d9c41b771055e84be
-      size: 1703
+      md5: dba14497756e29668214f8a19b1ac9f1
+      size: 435999
     - path: params.yaml
       hash: md5
-      md5: 2645f11277679d28f0ab3ef57cf0477b
-      size: 1238
+      md5: d541ae861348b9a3eb8e421cad73a76c
+      size: 1515
+      isexec: true
     - path: src/config.py
       hash: md5
-      md5: 30aeb2292ff80676d143d55ec1f8582f
-      size: 1012
+      md5: 4a8bbe6af5f48358ba94f42b009e9c9a
+      size: 971
+      isexec: true
     - path: src/models/evaluate.py
       hash: md5
-      md5: 488e30a529203b437831fb433a91dec9
-      size: 3750
+      md5: 448d286ec644c330a485c0d616bd43d7
+      size: 3670
+      isexec: true
     outs:
     - path: models/confusion_matrix.png
       hash: md5
-      md5: 3056aab2c75ac93ba62b37f23cc132dc
-      size: 27680
+      md5: 435e012bd718f614ffc64e99fdd0a082
+      size: 67604
     - path: models/metrics.json
       hash: md5
-      md5: 0df599c0eda29aefc6890510adcd3f8b
-      size: 805
+      md5: d085d8d63abd1babba968c5108305a58
+      size: 1960

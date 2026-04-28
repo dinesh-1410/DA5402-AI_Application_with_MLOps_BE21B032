@@ -1,6 +1,6 @@
 # Architecture diagram
 
-**Raw data:** \(X\) text = `Product Purchased` + `Ticket Subject` + `Ticket Description` (concat in ingest); \(y\) = `Ticket Type`.
+**Raw data:** \(X\) text = `Ticket Description` only (see `docs/data_provenance.md`); \(y\) = `Ticket Type`. `Product Purchased` is collected by the UI and stored with `request_id` as business metadata, not as a model feature.
 
 ## Diagram (Mermaid)
 
@@ -16,7 +16,8 @@ flowchart LR
   Prometheus --> Grafana
   Prometheus -->|PSI_or_error_breach| Alertmanager
   Alertmanager -->|SMTP_email| OnCall[(On-call)]
-  Alertmanager -->|POST_dagRuns| Airflow
+  Alertmanager -->|webhook_alert_body| Backend
+  Backend -->|POST_/dagRuns_conf| Airflow
   Airflow -->|dvc_repro_ingest_features| DVC[dvc.yaml]
   Airflow -->|TriggerDagRunOperator| Retrain[retraining_pipeline]
   Retrain -->|dvc_repro_train_eval| DVC
@@ -30,10 +31,10 @@ flowchart LR
 |-------|------|
 | **Nginx** | TLS termination (self-signed cert), routes `/` to Streamlit and `/api/*` to FastAPI. |
 | **Streamlit** | Non-technical UI; **only** talks to FastAPI via `BACKEND_URL` (loose coupling). |
-| **FastAPI** | `/predict`, `/feedback`, `/health`, `/ready`, `/metrics`; loads TF-IDF + LR from disk. |
+| **FastAPI** | `/predict`, `/feedback`, `/health`, `/ready`, `/metrics`, **`POST /webhooks/alertmanager/trigger-ingestion`** (Alertmanager → Airflow bridge); loads TF-IDF + LR from disk. |
 | **DVC** | DAG for ingest → features → train → evaluate; versions data/model artifacts. |
 | **MLflow** | Experiment tracking + model registry (`ticket-classifier`). |
-| **Airflow** | `ingestion_pipeline` (Alertmanager-triggered; merges feedback → features → validate → TriggerDagRunOperator), `retraining_pipeline` (train → evaluate, triggered by ingestion). |
-| **Alertmanager** | Receives Prometheus alerts (`PSI > 0.25` or error rate > 5%), fires webhook to Airflow REST API and SMTP email to on-call. |
+| **Airflow** | `ingestion_pipeline` (triggered only after **backend** forwards a valid DAG-run to the REST API; merges feedback → features → validate → TriggerDagRunOperator), `retraining_pipeline` (train → evaluate). |
+| **Alertmanager** | Receives Prometheus alerts; **webhook targets the backend**, not Airflow directly; also SMTP to on-call. Config rendered from **`alertmanager.yml.template`** + `.env`. |
 | **Prometheus / Grafana** | Scrapes `/metrics`; dashboards for latency, errors, drift PSI. |
 | **SQLite + Fernet** | Encrypted ticket text at rest in feedback DB. |

@@ -29,7 +29,7 @@ def write_minimal_params(root: Path) -> None:
         "data": {
             "dataset_slug": "dummy",
             "raw_filename": "tickets.csv",
-            "text_columns": ["Product Purchased", "Ticket Subject", "Ticket Description"],
+            "text_columns": ["Ticket Description"],
             "label_column": "Ticket Type",
             "id_column": "Ticket ID",
         },
@@ -49,7 +49,11 @@ def write_minimal_params(root: Path) -> None:
             "class_weight": "balanced",
             "solver": "liblinear",
         },
-        "monitoring": {"error_rate_threshold": 0.05, "psi_threshold": 0.25},
+        "monitoring": {
+            "error_rate_threshold": 0.05,
+            "psi_threshold": 0.25,
+            "min_feedback_pairs_for_monitoring": 1,
+        },
         "mlflow": {"experiment_name": "test-exp", "registered_model_name": "test-model"},
     }
     (root / "params.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")

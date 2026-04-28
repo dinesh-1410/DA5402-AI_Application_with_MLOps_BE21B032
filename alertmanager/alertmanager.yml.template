@@ -1,16 +1,12 @@
-# Alertmanager routes drift/error alerts to
-#   1) the Airflow REST API (auto-triggers ingestion_pipeline DAG)
-#   2) an SMTP email receiver for human notification.
-#
-# Airflow auth: use AIRFLOW__API__AUTH_BACKENDS=airflow.api.auth.backend.basic_auth
-# and set AIRFLOW_USER / AIRFLOW_PASSWORD env vars on the alertmanager container
-# (or hard-code them below for local dev).
-
+# Rendered at container start by docker/alertmanager-entrypoint.sh
+# (envsubst reads ${VAR} from .env). Edit THIS file; do NOT edit
+# alertmanager/alertmanager.yml — it is regenerated and gitignored.
 global:
   resolve_timeout: 5m
-  smtp_smarthost: "${SMTP_HOST:-smtp.gmail.com}:${SMTP_PORT:-587}"
-  smtp_auth_username: "${SMTP_USER:-}"
-  smtp_auth_password: "${SMTP_PASS:-}"
+  smtp_smarthost: ${SMTP_HOST}:${SMTP_PORT}
+  smtp_from: ${SMTP_FROM}
+  smtp_auth_username: ${SMTP_USER}
+  smtp_auth_password: ${SMTP_PASS}
   smtp_require_tls: true
 
 route:
@@ -28,19 +24,16 @@ route:
 receivers:
   - name: default
     email_configs:
-      - to: "${ALERT_EMAIL_TO:-mlops-oncall@example.com}"
+      - to: ${ALERT_EMAIL_TO}
         send_resolved: true
 
   - name: airflow-and-email
     webhook_configs:
-      - url: "http://airflow:8080/api/v1/dags/ingestion_pipeline/dagRuns"
+      # Alertmanager sends its own JSON; Airflow needs {"conf":{}}. Backend translates.
+      - url: "http://backend:8000/webhooks/alertmanager/trigger-ingestion"
         send_resolved: false
-        http_config:
-          basic_auth:
-            username: "${AIRFLOW_USER:-admin}"
-            password: "${AIRFLOW_PASSWORD:-admin}"
     email_configs:
-      - to: "${ALERT_EMAIL_TO:-mlops-oncall@example.com}"
+      - to: ${ALERT_EMAIL_TO}
         send_resolved: false
         headers:
           Subject: "[MLOps] Drift detected — pipelines auto-triggered"

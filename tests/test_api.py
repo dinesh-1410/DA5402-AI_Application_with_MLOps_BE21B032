@@ -26,7 +26,11 @@ def api_client(tmp_path, monkeypatch):
             "retrain_flag": str(tmp_path / "retrain.flag"),
             "baselines_path": str(tmp_path / "baseline.json"),
         },
-        "monitoring": {"error_rate_threshold": 0.05, "psi_threshold": 0.25},
+        "monitoring": {
+            "error_rate_threshold": 0.05,
+            "psi_threshold": 0.25,
+            "min_feedback_pairs_for_monitoring": 1,
+        },
         "data": {},
         "split": {},
         "tfidf": {},
@@ -86,6 +90,27 @@ def test_predict_and_feedback(api_client: TestClient) -> None:
     )
     assert fb.status_code == 200
     assert fb.json()["status"] == "ok"
+
+
+def test_error_rate_is_known_wrong_over_all_predictions(api_client: TestClient) -> None:
+    """Numerator is mismatched feedback rows; denominator is every stored prediction row."""
+    r1 = api_client.post("/predict", json={"text": "billing issue refund"})
+    r2 = api_client.post("/predict", json={"text": "technical bug crash"})
+    assert r1.status_code == 200 and r2.status_code == 200
+    b1, b2 = r1.json(), r2.json()
+    fb = api_client.post(
+        "/feedback",
+        json={
+            "request_id": b1["request_id"],
+            "true_label": "DefinitelyNotThePrediction",
+            "ticket_text": "billing issue refund",
+        },
+    )
+    assert fb.status_code == 200
+    out = fb.json()
+    assert out["error_rate"] is not None
+    assert out["feedback_pairs"] == 1
+    assert out["error_rate"] == pytest.approx(0.5)
 
 
 def test_metrics_endpoint(api_client: TestClient) -> None:

@@ -1,7 +1,6 @@
 """Fit TF-IDF on train split. Save sparse matrices, vectorizer, drift baseline.
 
-Interim `text` is built in ingest from **Product Purchased**, **Ticket Subject**,
-and **Ticket Description**.
+Interim `text` is built in ingest from **Ticket Description** only.
 """
 
 from __future__ import annotations

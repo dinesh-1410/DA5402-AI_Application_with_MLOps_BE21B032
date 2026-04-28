@@ -1,4 +1,4 @@
-"""Ingest: Ticket Type = y; Product Purchased + Ticket Subject + Ticket Description = X text."""
+"""Ingest: Ticket Type = y; Ticket Description = X text (description-only)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import pandas as pd
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_ingest_concatenates_three_fields_for_x(tmp_path, monkeypatch) -> None:
+def test_ingest_uses_only_description_for_x(tmp_path, monkeypatch) -> None:
     from tests.conftest import write_minimal_params
 
     monkeypatch.setenv("PROJECT_ROOT", str(tmp_path))
@@ -45,7 +45,8 @@ def test_ingest_concatenates_three_fields_for_x(tmp_path, monkeypatch) -> None:
 
     interim = pd.read_csv(tmp_path / "data/interim/tickets.csv")
     first = interim.iloc[0]["text"]
-    assert "PROD0" in first and "SUBJ0" in first and "DESC0" in first
+    assert first == "DESC0"
+    assert "PROD0" not in first and "SUBJ0" not in first
     assert set(interim["label"].unique()) <= {"TypeA", "TypeB"}
 
 

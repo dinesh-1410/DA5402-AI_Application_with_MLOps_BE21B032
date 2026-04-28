@@ -9,8 +9,9 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
+import httpx
 import joblib
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from src.backend.schemas import (
@@ -65,19 +66,20 @@ def db_conn():
         conn.close() # Close the connection
 
 
-def init_db() -> None: 
-    with db_conn() as conn: 
-        conn.execute( # Execute the SQL statement to create the predictions table
+def init_db() -> None:
+    with db_conn() as conn:
+        conn.execute(
             """
             CREATE TABLE IF NOT EXISTS predictions (
-                request_id TEXT PRIMARY KEY, 
+                request_id TEXT PRIMARY KEY,
                 pred_label TEXT NOT NULL,
                 ticket_enc BLOB,
+                product_purchased TEXT,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             );
             """
         )
-        conn.execute( # Execute the SQL statement to create the feedback table
+        conn.execute(
             """
             CREATE TABLE IF NOT EXISTS feedback (
                 request_id TEXT PRIMARY KEY,
@@ -86,6 +88,9 @@ def init_db() -> None:
             );
             """
         )
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(predictions)").fetchall()}
+        if "product_purchased" not in cols:
+            conn.execute("ALTER TABLE predictions ADD COLUMN product_purchased TEXT")
 
 
 def load_models() -> None:
@@ -106,6 +111,10 @@ def startup() -> None:
         load_models()
     except Exception as e:
         log.warning("Models not loaded at startup: %s", e)
+    try:
+        _sync_monitoring_gauges_from_db()
+    except Exception as e:
+        log.warning("Monitoring gauge sync at startup skipped: %s", e)
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -148,10 +157,12 @@ def predict(req: PredictRequest) -> PredictResponse:
     if key:
         blob = encrypt_text(req.text, key) # Encrypt the text
 
+    product = (req.product_purchased or "").strip() or None
     with db_conn() as conn:
         conn.execute(
-            "INSERT OR REPLACE INTO predictions (request_id, pred_label, ticket_enc) VALUES (?, ?, ?)",
-            (rid, pred, blob),
+            "INSERT OR REPLACE INTO predictions "
+            "(request_id, pred_label, ticket_enc, product_purchased) VALUES (?, ?, ?, ?)",
+            (rid, pred, blob, product),
         )
 
     PREDICTIONS_TOTAL.labels(label=pred).inc() # Increment the total number of predictions
@@ -164,18 +175,74 @@ def predict(req: PredictRequest) -> PredictResponse:
     )
 
 
-def _rolling_error_rate(conn: sqlite3.Connection) -> float:
-    rows = conn.execute( # Execute the SQL statement to get the predictions and feedback rows and join them on the request ID
+def _feedback_label_pairs(conn: sqlite3.Connection) -> list[tuple[str, str]]:
+    return conn.execute(
         """
         SELECT p.pred_label, f.true_label
         FROM feedback f
         JOIN predictions p ON p.request_id = f.request_id
         """
     ).fetchall()
-    if not rows:
-        return 0.0 # Return 0.0 if there are no rows
-    wrong = sum(1 for pred, true in rows if pred != true) # Count the number of wrong predictions
-    return wrong / len(rows) # Return the rolling error rate
+
+
+def _prediction_count(conn: sqlite3.Connection) -> int:
+    row = conn.execute("SELECT COUNT(*) FROM predictions").fetchone()
+    return int(row[0]) if row else 0
+
+
+def _error_rate_known_wrong_over_predictions(
+    pairs: list[tuple[str, str]], total_predictions: int
+) -> float:
+    """Share of all stored /predict rows that have a known label error (pred != true from feedback)."""
+    if total_predictions <= 0:
+        return 0.0
+    wrong = sum(1 for pred, true in pairs if pred != true)
+    return wrong / float(total_predictions)
+
+
+def _sync_monitoring_gauges_from_db() -> tuple[int, float, float]:
+    """Set Prometheus gauges from current DB (respects min_feedback_pairs for error gauge). Returns
+    (n_feedback_pairs, raw_error_rate, raw_psi) for API / retrain logic.
+    """
+    key = os.environ.get("FERNET_KEY")
+    p_mon = load_params()
+    min_fb = int(p_mon["monitoring"].get("min_feedback_pairs_for_monitoring", 10))
+    with db_conn() as conn:
+        pairs = _feedback_label_pairs(conn)
+        total_preds = _prediction_count(conn)
+    n_pairs = len(pairs)
+    err_raw = _error_rate_known_wrong_over_predictions(pairs, total_preds)
+    enough = n_pairs >= min_fb
+
+    ERROR_RATE_ROLLING.set(err_raw if enough else 0.0)
+
+    psi_val = 0.0
+    psi_metric = 0.0
+    baseline_path = repo_root() / p_mon["paths"]["baselines_path"]
+    if baseline_path.exists():
+        with db_conn() as conn2:
+            recent = conn2.execute(
+                "SELECT ticket_enc, pred_label FROM predictions ORDER BY rowid DESC LIMIT 200"
+            ).fetchall()
+        texts: list[str] = []
+        labels: list[str] = []
+        for enc, lab in recent:
+            labels.append(str(lab))
+            if enc and key:
+                try:
+                    from src.security import decrypt_text
+
+                    texts.append(decrypt_text(enc, key))
+                except Exception:
+                    texts.append("")
+            else:
+                texts.append("")
+        if any(texts):
+            base = drift_lib.load_baseline(baseline_path)
+            psi_val = drift_lib.max_psi_vs_baseline(base, texts, labels)
+            psi_metric = psi_val
+    DRIFT_PSI.set(psi_metric)
+    return n_pairs, err_raw, psi_val
 
 
 def _maybe_write_retrain_flag(error_rate: float, psi: float) -> None:
@@ -206,42 +273,51 @@ def feedback(req: FeedbackRequest) -> FeedbackResponse:
                 "UPDATE predictions SET ticket_enc = COALESCE(ticket_enc, ?) WHERE request_id = ?", # Update the ticket text in the predictions table
                 (blob, req.request_id), # Update the ticket text in the predictions table
             )
-        err = _rolling_error_rate(conn) # Get the rolling error rate
-
     FEEDBACK_TOTAL.inc() # Increment the total number of feedback rows
-    ERROR_RATE_ROLLING.set(err) # Set the rolling error rate
-
-    # Drift gauge from last N predictions that have ciphertext or from feedback labels only
-    psi_val = 0.0 # Initialize the PSI value to 0.0
-    baseline_path = repo_root() / load_params()["paths"]["baselines_path"]
-    if baseline_path.exists(): # If the baseline path exists, get the required values to calculate the PSI 
-        with db_conn() as conn2: # Open a new database connection since the previous one is already closed
-            recent = conn2.execute( # Execute the SQL statement to get the recent predictions
-                "SELECT ticket_enc, pred_label FROM predictions ORDER BY rowid DESC LIMIT 200" # Get the 200 most recent predictions from the predictions table
-            ).fetchall()
-        texts: list[str] = []
-        labels: list[str] = []
-        for enc, lab in recent: # Iterate over the recent predictions
-            labels.append(str(lab)) # Append the predicted label to the labels list
-            if enc and key: # If the encrypted text and key are not None, decrypt the text
-                try:
-                    from src.security import decrypt_text
-
-                    texts.append(decrypt_text(enc, key)) # Decrypt the text
-                except Exception: 
-                    texts.append("") # Append an empty string to the texts list (if the decryption fails)
-            else:
-                texts.append("") # Append an empty string to the texts list (if the key is not set)
-        if any(texts): # If there are any texts, load the baseline and calculate the PSI value
-            base = drift_lib.load_baseline(baseline_path) # Load the baseline
-            psi_val = drift_lib.max_psi_vs_baseline(base, texts, labels) # Calculate the PSI value
-            DRIFT_PSI.set(psi_val) # Set the PSI value
-
-    _maybe_write_retrain_flag(err, psi_val)
-    return FeedbackResponse(status="ok", error_rate=err)
+    n_pairs, err_raw, psi_val = _sync_monitoring_gauges_from_db()
+    min_fb = int(load_params()["monitoring"].get("min_feedback_pairs_for_monitoring", 10))
+    enough = n_pairs >= min_fb
+    err_for_flag = err_raw if enough else 0.0
+    psi_for_flag = psi_val if enough else 0.0
+    _maybe_write_retrain_flag(err_for_flag, psi_for_flag)
+    return FeedbackResponse(
+        status="ok",
+        error_rate=err_raw if enough else None,
+        feedback_pairs=n_pairs,
+    )
 
 
 @app.get("/metrics")
 def metrics() -> Response: # Metrics endpoint to return the metrics in Prometheus format
+    try:
+        _sync_monitoring_gauges_from_db()
+    except Exception as exc:
+        log.warning("Monitoring gauge sync on /metrics failed: %s", exc)
     data = generate_latest() # Generate the latest metrics in Prometheus format
     return Response(content=data, media_type=CONTENT_TYPE_LATEST) # Return the metrics in Prometheus format
+
+
+@app.post("/webhooks/alertmanager/trigger-ingestion")
+async def alertmanager_trigger_ingestion(request: Request) -> dict:
+    """Alertmanager webhook target: Airflow expects JSON ``{"conf": {}}``, not Alertmanager's payload."""
+    await request.body()
+    base = os.environ.get("AIRFLOW_BASE_URL", "http://airflow:8080").rstrip("/")
+    dag_id = os.environ.get("AIRFLOW_TRIGGER_DAG_ID", "ingestion_pipeline")
+    user = os.environ.get("AIRFLOW_REST_USER", "admin")
+    password = os.environ.get("AIRFLOW_REST_PASSWORD", "admin")
+    url = f"{base}/api/v1/dags/{dag_id}/dagRuns"
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            r = await client.post(
+                url,
+                json={"conf": {}},
+                auth=(user, password),
+                headers={"Accept": "application/json"},
+            )
+    except httpx.RequestError as exc:
+        log.warning("Airflow trigger failed: %s", exc)
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    if r.status_code >= 400:
+        log.warning("Airflow trigger HTTP %s: %s", r.status_code, r.text[:800])
+        raise HTTPException(status_code=502, detail=r.text[:500])
+    return {"status": "ok", "airflow_status": r.status_code}

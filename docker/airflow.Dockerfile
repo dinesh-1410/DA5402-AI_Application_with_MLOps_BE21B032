@@ -1,4 +1,5 @@
-FROM apache/airflow:2.8.1-python3.11
+# Airflow 2.10.4 on Python 3.12
+FROM apache/airflow:2.10.4-python3.12
 
 USER root
 RUN apt-get update \
@@ -8,4 +9,7 @@ RUN apt-get update \
 
 USER airflow
 COPY requirements-airflow.txt /requirements-airflow.txt
-RUN pip install --no-cache-dir -r /requirements-airflow.txt
+ENV PIP_DEFAULT_TIMEOUT=300
+RUN pip install --no-cache-dir --default-timeout=300 --retries=10 --prefer-binary \
+    --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-2.10.4/constraints-3.12.txt" \
+    -r /requirements-airflow.txt

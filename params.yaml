@@ -11,14 +11,15 @@ paths:
   feedback_db: data/feedback/ground_truth.db
   retrain_flag: triggers/retrain.flag
 
-# Kaggle: https://www.kaggle.com/datasets/suraj520/customer-support-ticket-dataset
-#   X = Product Purchased + Ticket Subject + Ticket Description   |  y = Ticket Type   
+# Dataset: Bitext Customer Support (HuggingFace) — real CRM support utterances.
+#   https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset
+#   Generate with: py -3.12 scripts/fetch_bitext.py
+#   X = Product Purchased + Ticket Subject + Ticket Description (only Description populated)
+#   y = Ticket Type (mapped from Bitext `category`).
 data:
-  dataset_slug: suraj520/customer-support-ticket-dataset
-  raw_filename: customer_support_tickets.csv
+  dataset_slug: bitext/Bitext-customer-support-llm-chatbot-training-dataset
+  raw_filename: tickets.csv
   text_columns:
-    - Product Purchased
-    - Ticket Subject
     - Ticket Description
   label_column: Ticket Type
   id_column: Ticket ID
@@ -29,7 +30,7 @@ split:
   stratify: true
 
 tfidf:
-  max_features: 20000
+  max_features: 50000
   ngram_min: 1
   ngram_max: 2
   min_df: 2
@@ -38,14 +39,15 @@ tfidf:
 
 model:
   name: logistic_regression
-  C: 1.0
-  max_iter: 2000
+  C: 4.0
+  max_iter: 4000
   class_weight: balanced
   solver: saga
 
 monitoring:
   error_rate_threshold: 0.05
   psi_threshold: 0.25
+  min_feedback_pairs_for_monitoring: 10
 
 mlflow:
   experiment_name: ticket-classifier

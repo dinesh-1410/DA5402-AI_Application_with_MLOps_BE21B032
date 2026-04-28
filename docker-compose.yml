@@ -1,3 +1,25 @@
+x-airflow-common: &airflow-common
+  user: "0:0"
+  build:
+    context: .
+    dockerfile: docker/airflow.Dockerfile
+  environment:
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+    AIRFLOW__API__AUTH_BACKENDS: "airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session"
+    AIRFLOW__WEBSERVER__WEB_SERVER_HOST: "0.0.0.0"
+    AIRFLOW__WEBSERVER__WORKERS: "1"
+    AIRFLOW_ADMIN_USERNAME: ${AIRFLOW_REST_USER:-admin}
+    AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_REST_PASSWORD:-admin}
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags
+    - ./:/opt/project
+    - ./mlruns:/opt/project/mlruns
+    - airflow_home:/opt/airflow
+  working_dir: /opt/project
+  networks:
+    - appnet
+
 services:
   backend:
     build:
@@ -8,6 +30,10 @@ services:
     environment:
       MLFLOW_TRACKING_URI: file:///app/mlruns
       MODEL_VERSION: ${MODEL_VERSION:-docker}
+      AIRFLOW_BASE_URL: http://airflow:8080
+      AIRFLOW_TRIGGER_DAG_ID: ingestion_pipeline
+      AIRFLOW_REST_USER: ${AIRFLOW_REST_USER:-admin}
+      AIRFLOW_REST_PASSWORD: ${AIRFLOW_REST_PASSWORD:-admin}
     volumes:
       - .:/app
       - ./mlruns:/app/mlruns
@@ -81,21 +107,22 @@ services:
       - appnet
 
   alertmanager:
-    image: prom/alertmanager:v0.27.0
-    volumes:
-      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    build:
+      context: .
+      dockerfile: docker/alertmanager.Dockerfile
+    env_file:
+      - .env
     environment:
-      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
-      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_HOST: ${SMTP_HOST:-sandbox.smtp.mailtrap.io}
+      SMTP_PORT: ${SMTP_PORT:-2525}
       SMTP_FROM: ${SMTP_FROM:-mlops-alerts@example.com}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-mlops-oncall@example.com}
-      AIRFLOW_USER: ${AIRFLOW_USER:-admin}
-      AIRFLOW_PASSWORD: ${AIRFLOW_PASSWORD:-admin}
+    volumes:
+      - ./alertmanager/alertmanager.yml.template:/etc/alertmanager/alertmanager.yml.template:ro
     command:
       - --config.file=/etc/alertmanager/alertmanager.yml
-      - --config.expand-env
       - --storage.path=/alertmanager
     ports:
       - "9093:9093"
@@ -112,33 +139,51 @@ services:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports:
-      - "3000:3000"
+      - "${GRAFANA_HOST_PORT:-3001}:3000"
     depends_on:
       - prometheus
     networks:
       - appnet
 
+  # One-shot DB + admin user (replaces fragile `airflow standalone` which often never binds :8080 in Docker)
+  airflow-init:
+    <<: *airflow-common
+    restart: "no"
+    entrypoint: ["/bin/bash", "-lc"]
+    command:
+      - |
+        set -e
+        export PATH="/home/airflow/.local/bin:$$PATH"
+        airflow db migrate
+        airflow users create --role Admin \
+          --username "$${AIRFLOW_ADMIN_USERNAME}" \
+          --password "$${AIRFLOW_ADMIN_PASSWORD}" \
+          --email admin@localhost --firstname Admin --lastname User \
+          || airflow users reset-password \
+          --username "$${AIRFLOW_ADMIN_USERNAME}" \
+          --password "$${AIRFLOW_ADMIN_PASSWORD}"
+
   airflow:
-    user: "0:0"
-    build:
-      context: .
-      dockerfile: docker/airflow.Dockerfile
-    environment:
-      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
-      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
-      AIRFLOW_CONFIG: /opt/airflow/airflow.cfg
-      AIRFLOW__API__AUTH_BACKENDS: "airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session"
-    volumes:
-      - ./airflow/dags:/opt/airflow/dags
-      - ./:/opt/project
-      - ./mlruns:/opt/project/mlruns
-      - airflow_home:/opt/airflow
-    working_dir: /opt/project
+    <<: *airflow-common
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
     ports:
       - "8080:8080"
-    command: standalone
-    networks:
-      - appnet
+    command: webserver
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 120s
+
+  airflow-scheduler:
+    <<: *airflow-common
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    command: scheduler
 
 networks:
   appnet:

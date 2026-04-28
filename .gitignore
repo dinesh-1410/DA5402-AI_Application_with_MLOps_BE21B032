@@ -38,6 +38,9 @@ nginx/certs/*.key
 nginx/certs/*.crt
 nginx/certs/*.pem
 
+# Alertmanager: rendered at container start from alertmanager.yml.template
+alertmanager/alertmanager.yml
+
 # Airflow
 airflow/logs/
 airflow/*.db

@@ -1,21 +1,18 @@
-# Use `py -3` on Windows with the Python launcher; on Linux/macOS replace with `python3`.
+# Use `python3` so Linux/Docker (Airflow, CI) can run stages. On Windows without `python3`
+# on PATH, use a 3.12 venv (`python`) or temporarily swap cmds to `py -3.12 ...`.
 stages:
   ingest: # Ingest the raw data from the CSV file; also merges human-verified feedback
-    cmd: py -3 src/data/ingest.py
+    cmd: python3 src/data/ingest.py
     deps:
       - src/data/ingest.py
       - params.yaml
       - data/raw/tickets.csv
-    # Optional dependency: feedback DB changes invalidate ingest cache so new
-    # human-verified rows flow into training. Guarded by `dvc.api` existence check.
-    # DVC will fail the stage if the file is absent — use `always_changed: true`
-    # for simplicity when the feedback DB may not yet exist.
-    always_changed: true
+      - data/feedback/ground_truth.db
     outs:
       - data/interim/tickets.csv
 
   features: # Build the features for the model
-    cmd: py -3 src/features/build_features.py
+    cmd: python3 src/features/build_features.py
     deps:
       - src/features/build_features.py
       - src/features/preprocess.py
@@ -32,7 +29,7 @@ stages:
       - models/baselines/feature_stats.json
 
   train: # Train the model
-    cmd: py -3 src/models/train.py
+    cmd: python3 src/models/train.py
     deps:
       - src/models/train.py
       - src/config.py
@@ -44,7 +41,7 @@ stages:
       - models/classifier/clf.joblib
 
   evaluate: # Evaluate the model
-    cmd: py -3 src/models/evaluate.py
+    cmd: python3 src/models/evaluate.py
     deps:
       - src/models/evaluate.py
       - src/config.py

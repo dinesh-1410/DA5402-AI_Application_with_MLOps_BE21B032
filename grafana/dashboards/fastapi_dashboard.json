@@ -20,7 +20,7 @@
           "refId": "A"
         }
       ],
-      "title": "Predict latency p95 (SLO0.1s)",
+      "title": "Predict latency p95 (target < 500 ms)",
       "type": "timeseries"
     },
     {

@@ -1,14 +1,15 @@
 """Raw CSV -> interim CSV (normalized text + label columns).
 
-Kaggle suraj520 customer-support-ticket-dataset mapping:
-  y (target):  Ticket Type  (ground truth label)
-  X (text for TF-IDF):  Product Purchased, Ticket Subject, Ticket Description
-    — concatenated in that order with spaces so TF-IDF sees full semantic context.
+Feature map (simplified):
+  y (target): Ticket Type
+  X (text):   Ticket Description only. Product Purchased is captured at the API
+              layer for business traceability (linked to request_id) but is NOT
+              used as a model feature.
 
 Data refresh:
   On each run we also pull human-verified rows from the feedback SQLite DB
-  (predictions JOIN feedback) and append them to the interim output. This makes
-  retraining adapt to drift rather than replay only the static base dataset.
+  (predictions JOIN feedback) and append them to the interim output so
+  retraining adapts to drift rather than replay only the static base dataset.
   Feedback rows without a stored ticket_enc or without FERNET_KEY are skipped.
 """
 
@@ -28,11 +29,7 @@ if str(_ROOT) not in sys.path:
 from src.config import load_params, repo_root
 
 TARGET_LABEL_COL = "Ticket Type"
-CANONICAL_TEXT_COLUMNS = (
-    "Product Purchased",
-    "Ticket Subject",
-    "Ticket Description",
-)
+CANONICAL_TEXT_COLUMNS = ("Ticket Description",)
 
 
 def _load_feedback_rows(db_path: Path) -> pd.DataFrame:
