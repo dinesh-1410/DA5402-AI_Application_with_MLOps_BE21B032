@@ -27,7 +27,7 @@ Local-first multi-class text classifier (**TF-IDF + Logistic Regression**) for C
    # Or Git Bash / WSL:  bash scripts/generate_certs.sh
    ```
 
-4. **Data** — we use the **Bitext Customer Support** dataset on HuggingFace ([page](https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset)). Real customer-support utterances with 11 Customer Relationship Management (CRM) categories (ACCOUNT, ORDER, REFUND, …). **Feature map:** \(X\) = `Product Purchased` + `Ticket Subject` + `Ticket Description` \(y\) = `Ticket Type` (mapped from Bitext `category`).
+4. **Data** — we use the **Bitext Customer Support** dataset on HuggingFace ([page](https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset)). Real customer-support utterances with 11 Customer Relationship Management (CRM) categories (ACCOUNT, ORDER, REFUND, …). **Feature map:** \(X\) = `Ticket Description` \(y\) = `Ticket Type` (mapped from Bitext `category`).
 
    ```powershell
    py -3.12 scripts/fetch_bitext.py
